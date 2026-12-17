@@ -22,6 +22,6 @@ Then open http://localhost:7860/client. `run.sh` starts `llama-server` on port 8
 ## Files
 - `bot.py`: pipeline and voice choice
 - `bot_prompt.py`: system prompt (personality)
-- `tool_eval.py`: checks how often the model picks the right tool
-- `memory.py`: long-term memory (SQLite in `data/memory.db`), the `remember` / `recall` / `forget` tools, and a summary after each call
+- `memory_eval.py`: checks how well the memory step sorts messages into save / forget / none
+- `memory.py`: long-term memory (SQLite in `data/memory.db`): saves facts after each reply, handles "forget ...", and summarizes each call
 - `services.py`: Parakeet speech-to-text and Kokoro text-to-speech services

@@ -43,27 +43,31 @@ async def bot(runner_args: RunnerArguments):
     llm = OpenAILLMService(
         api_key="not-needed",
         base_url=LLAMA_URL,
-        settings=OpenAILLMService.Settings(model="gemma-4-e2b", max_tokens=200, temperature=0.3),
+        settings=OpenAILLMService.Settings(model="gemma-4-e2b", max_tokens=200, temperature=0.8),
     )
 
-    context = LLMContext(
-        [{"role": "system", "content": SYSTEM + "\n\n" + memory.prompt_block()}],
-        tools=memory.TOOLS,
-    )
+    context = LLMContext([{"role": "system", "content": SYSTEM}])  # MemorySession adds what is remembered
     user_agg, assistant_agg = LLMContextAggregatorPair(
         context, user_params=LLMUserAggregatorParams(vad_analyzer=SileroVADAnalyzer())
     )
+
+    mem = memory.MemorySession(context, SYSTEM, LLAMA_URL, GREETING_REQUEST)
 
     pipeline = Pipeline([
         transport.input(),
         stt,
         user_agg,
+        mem,
         llm,
         tts,
         transport.output(),
         assistant_agg,
     ])
     task = PipelineTask(pipeline, params=PipelineParams(enable_metrics=True, enable_usage_metrics=True))
+
+    @assistant_agg.event_handler("on_assistant_turn_stopped")
+    async def on_reply_done(aggregator, message):
+        mem.save_in_background()
 
     @transport.event_handler("on_client_connected")
     async def on_connected(transport, client):
@@ -78,12 +82,10 @@ async def bot(runner_args: RunnerArguments):
 
     await PipelineRunner(handle_sigint=runner_args.handle_sigint).run(task)
 
-    try:  # the call is over: keep a short summary for next time
-        saved = await asyncio.to_thread(memory.summarize_call, context.get_messages(), LLAMA_URL, GREETING_REQUEST)
-        if saved:
-            logger.info("memory: conversation summary saved")
+    try:  # the call is over: keep what was learned
+        await mem.finish()
     except Exception as e:
-        logger.warning(f"memory: could not summarize the call: {e}")
+        logger.warning(f"memory: could not finish saving: {e}")
 
 
 if __name__ == "__main__":
